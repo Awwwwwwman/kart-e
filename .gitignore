@@ -11,7 +11,7 @@ build/
 .parcel-cache
 
 # IDE and Editor files
-.vscode/
+# .vscode/  # Commented out to allow workspace settings
 .idea/
 *.swp
 *.swo
@@ -44,3 +44,9 @@ Thumbs.db
 # Miscellaneous
 .cache/
 *.log
+
+# Large media files
+*.mp4
+*.obj
+*.stl
+*.pdf
