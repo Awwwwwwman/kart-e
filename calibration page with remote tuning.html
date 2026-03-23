@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kart-E | Full Calibration & Macro Tool</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --floor-color: #334155;
+            --grid-line: #475569;
+            --robot-color: #22c55e;
+            --target-color: #ef4444;
+            --accent: #6366f1;
+            --calib-color: #f59e0b;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background-color: var(--bg-color);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .header { text-align: center; margin-bottom: 20px; }
+        .header h1 { margin: 0; font-size: 1.5rem; letter-spacing: -0.05em; }
+        .header p { margin: 5px 0 0; color: #94a3b8; font-size: 0.875rem; }
+
+        .panel {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 16px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            margin-bottom: 20px;
+            width: 100%;
+            max-width: 450px;
+            box-sizing: border-box;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .btn-group { display: flex; gap: 10px; margin-top: 10px; }
+        
+        button {
+            padding: 12px;
+            border-radius: 8px;
+            border: none;
+            background: #475569;
+            color: white;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s;
+            flex: 1;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+        }
+
+        button:active { transform: scale(0.96); }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        button.primary { background: var(--accent); }
+        button.stop { background: var(--target-color); }
+        button.success { background: var(--robot-color); color: #052e16; }
+        button.calib { background: transparent; border: 2px solid var(--calib-color); color: var(--calib-color); }
+        button.calib:hover { background: var(--calib-color); color: black; }
+
+        .diag-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+        .diag-card { background: #0f172a; padding: 12px; border-radius: 12px; border: 1px solid #334155; }
+        .diag-label { font-size: 10px; font-weight: 800; color: #64748b; text-transform: uppercase; margin-bottom: 4px; }
+        .diag-value { font-size: 1.25rem; font-weight: 900; color: var(--accent); font-family: monospace; }
+        .diag-sub { font-size: 11px; color: #94a3b8; margin-top: 4px; }
+
+        #full-log {
+            background: #0f172a;
+            border-radius: 12px;
+            padding: 10px;
+            font-family: monospace;
+            font-size: 10px;
+            max-height: 250px;
+            overflow-y: auto;
+            border: 1px solid #334155;
+            margin-top: 10px;
+            display: none;
+        }
+        .log-entry {
+            padding: 4px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            color: #cbd5e1;
+            white-space: pre;
+        }
+        .log-time { color: var(--accent); margin-right: 8px; }
+
+        #map-container {
+            position: relative;
+            background-color: var(--floor-color);
+            border: 4px solid #000;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            background-image: linear-gradient(#475569 1px, transparent 1px), linear-gradient(90deg, #475569 1px, transparent 1px);
+        }
+
+        .robot-marker {
+            position: absolute;
+            width: 18px;
+            height: 18px;
+            background: var(--robot-color);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .robot-marker::after {
+            content: '▲';
+            font-size: 10px;
+            color: #000;
+            transform: translateY(-1px);
+        }
+
+        #status-bar {
+            width: 100%;
+            max-width: 450px;
+            background: #000;
+            padding: 12px;
+            border-radius: 8px;
+            font-family: monospace;
+            font-size: 0.75rem;
+            color: #64748b;
+            border: 1px solid #1e293b;
+        }
+
+        .tuning-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+        .tuning-input {
+            background: #0f172a;
+            border: 1px solid #6366f1;
+            color: white;
+            padding: 8px;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            text-align: center;
+        }
+        .label-sm {
+            font-size: 0.65rem;
+            color: #94a3b8;
+            margin-bottom: 2px;
+            text-transform: uppercase;
+        }
+
+        .paths-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-top: 12px;
+        }
+
+        .path-slot {
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 10px;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        .path-slot.active-recording {
+            border-color: var(--target-color);
+            box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.3);
+        }
+        .path-slot.has-commands { border-color: #22c55e44; }
+        .path-slot.selected-path {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.3);
+        }
+
+        .path-slot-header { display: flex; align-items: center; gap: 6px; }
+        .path-slot-num {
+            font-size: 9px; font-weight: 900; color: #475569;
+            background: #1e293b; border-radius: 4px; padding: 2px 5px; flex-shrink: 0;
+        }
+        .path-name-input {
+            background: transparent; border: none; color: #cbd5e1;
+            font-size: 0.7rem; font-weight: 700; width: 100%; outline: none; padding: 0;
+        }
+        .path-name-input::placeholder { color: #475569; }
+
+        .path-cmd-preview {
+            font-family: monospace; font-size: 9px; color: #475569;
+            min-height: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+        .path-slot.has-commands .path-cmd-preview { color: #22c55e; }
+
+        .path-slot-btns { display: flex; gap: 4px; margin-top: 2px; }
+        .path-slot-btns button { padding: 5px 4px; font-size: 9px; border-radius: 5px; flex: 1; }
+
+        .btn-rec-slot  { background: #1e293b; border: 1px solid var(--target-color); color: var(--target-color); }
+        .btn-rec-slot:hover { background: var(--target-color); color: white; }
+        .btn-rec-slot.recording-active { background: var(--target-color); color: white; animation: pulse-rec 1s infinite; }
+        .btn-play-slot { background: #1e293b; border: 1px solid var(--accent); color: var(--accent); }
+        .btn-play-slot:hover:not(:disabled) { background: var(--accent); color: white; }
+        .btn-clear-slot { background: #1e293b; border: 1px solid #475569; color: #94a3b8; max-width: 26px; }
+        .btn-clear-slot:hover { background: #475569; }
+
+        @keyframes pulse-rec { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+        .section-title {
+            color: #22c55e; font-weight: 800; margin: 0 0 8px;
+            font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em;
+        }
+        .active-path-bar {
+            background: #0f172a; border: 1px dashed #475569; padding: 8px 10px;
+            border-radius: 8px; font-family: monospace; font-size: 10px;
+            margin-top: 10px; color: #94a3b8; min-height: 16px; word-break: break-all;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>KART-E CALIBRATOR</h1>
+        <p>Telemetry & Diagnostics</p>
+    </div>
+
+    <div class="panel">
+        <div class="btn-group">
+            <button id="btn-connect" class="primary" onclick="connectBluetooth()">🔗 Pair Robot</button>
+            <button class="stop" onclick="stopExecution()">STOP</button>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <p style="color: var(--robot-color); font-weight: 800; margin: 0; font-size: 0.7rem; text-transform: uppercase;">Diagnostics</p>
+            <button id="btn-toggle-log" style="flex: none; padding: 6px 12px; font-size: 10px; background: var(--accent); color: white; width: auto; border-radius: 6px;" onclick="toggleLog()">View Full Log</button>
+        </div>
+        <div id="diag-content">
+            <div class="diag-grid">
+                <div class="diag-card">
+                    <div class="diag-label">Left Motor</div>
+                    <div id="pwm-l" class="diag-value">0</div>
+                    <div id="ticks-l" class="diag-sub">Ticks: 0</div>
+                </div>
+                <div class="diag-card">
+                    <div class="diag-label">Right Motor</div>
+                    <div id="pwm-r" class="diag-value">0</div>
+                    <div id="ticks-r" class="diag-sub">Ticks: 0</div>
+                </div>
+            </div>
+        </div>
+        <div id="full-log">
+            <div style="color: #4ade80; border-bottom: 1px solid #334155; padding-bottom: 4px; margin-bottom: 4px; font-weight: bold;">[TIME] L-PWM / R-PWM | L-TICKS / R-TICKS</div>
+            <div id="log-entries"></div>
+        </div>
+    </div>
+
+    <div class="panel" style="border-color: var(--calib-color);">
+        <p style="color: var(--calib-color); font-weight: 800; margin: 0 0 10px; font-size: 0.7rem; text-transform: uppercase;">Calibration Commands</p>
+        <div style="display: flex; gap: 8px; margin-bottom: 15px; align-items: center;">
+            <input type="number" id="driftInput" step="0.01" value="1.03" style="width: 80px; padding: 10px; text-align: center; border: 1px solid var(--calib-color); font-weight: bold; background: transparent; color: white;">
+            <button class="calib" style="margin: 0; padding: 10px;" onclick="sendDriftComp()">Update Drift Comp</button>
+        </div>
+        <div style="border-top: 1px solid #334155; margin-top: 15px; padding-top: 15px; margin-bottom: 15px;">
+            <p style="color: #6366f1; font-weight: 800; margin: 0 0 10px; font-size: 0.7rem; text-transform: uppercase;">Turn Tuning (Ticks & Speed)</p>
+            <div class="tuning-grid">
+                <div><div class="label-sm">Ticks L</div><input type="number" id="ticksL" class="tuning-input" value="794" style="width:100%;box-sizing:border-box;"></div>
+                <div><div class="label-sm">Ticks R</div><input type="number" id="ticksR" class="tuning-input" value="812" style="width:100%;box-sizing:border-box;"></div>
+                <div><div class="label-sm">Speed L</div><input type="number" id="speedL" class="tuning-input" value="162" style="width:100%;box-sizing:border-box;"></div>
+                <div><div class="label-sm">Speed R</div><input type="number" id="speedR" class="tuning-input" value="196" style="width:100%;box-sizing:border-box;"></div>
+            </div>
+            <button class="primary" style="width:100%;font-size:0.7rem;" onclick="sendTurnCalib()">Apply Turn Settings</button>
+        </div>
+        <button class="calib" style="width:100%;margin-bottom:10px;" onclick="sendCommand('M,1')">Move 1 Unit (M,1)</button>
+        <div class="btn-group">
+            <button class="calib" onclick="sendCommand('T,90')">Left 90°</button>
+            <button class="calib" onclick="sendCommand('T,180')">180°</button>
+            <button class="calib" onclick="sendCommand('T,-90')">Right 90°</button>
+        </div>
+    </div>
+
+    <div class="panel" style="border-color: #22c55e44;">
+        <p class="section-title">📁 Saved Paths (1–10)</p>
+        <p style="font-size:0.65rem;color:#64748b;margin:-4px 0 4px;">⏺ Record into slot · ▶ Execute · ✕ Clear · Click name to rename</p>
+        <div class="paths-grid" id="paths-grid"></div>
+        <div class="active-path-bar" id="active-path-bar">No path active.</div>
+    </div>
+
+    <div id="map-container">
+        <div id="robot" class="robot-marker"></div>
+    </div>
+
+    <div id="status-bar">> Ready.</div>
+
+    <script>
+        const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
+        const CHARACTERISTIC_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+        const CELL_PX = 20;
+        const MAX_PATHS = 10;
+
+        let bleCharacteristic = null;
+        let isLogVisible = false;
+
+        let paths = Array.from({ length: MAX_PATHS }, (_, i) => ({ name: `Path ${i + 1}`, commands: [] }));
+        let recordingSlot = -1;
+        let playingSlot   = -1;
+        let playbackIndex = 0;
+
+        const container   = document.getElementById('map-container');
+        const robotMarker = document.getElementById('robot');
+        container.style.width  = (4  * CELL_PX) + 'px';
+        container.style.height = (14 * CELL_PX) + 'px';
+        container.style.backgroundSize = `${CELL_PX}px ${CELL_PX}px`;
+        updateRobotUI(0, 0, 90);
+        buildPathsUI();
+
+        function buildPathsUI() {
+            const grid = document.getElementById('paths-grid');
+            grid.innerHTML = '';
+            paths.forEach((path, i) => {
+                const slot = document.createElement('div');
+                slot.className = 'path-slot' +
+                    (path.commands.length > 0 ? ' has-commands'      : '') +
+                    (recordingSlot === i      ? ' active-recording'  : '') +
+                    (playingSlot   === i      ? ' selected-path'     : '');
+
+                const preview = path.commands.length > 0 ? path.commands.join(' → ') : 'Empty';
+                slot.innerHTML = `
+                    <div class="path-slot-header">
+                        <span class="path-slot-num">${i + 1}</span>
+                        <input class="path-name-input" type="text" value="${esc(path.name)}"
+                            placeholder="Path ${i + 1}"
+                            onchange="renamePath(${i}, this.value)" onclick="this.select()">
+                    </div>
+                    <div class="path-cmd-preview" title="${esc(preview)}">${esc(preview)}</div>
+                    <div class="path-slot-btns">
+                        <button class="btn-rec-slot ${recordingSlot === i ? 'recording-active' : ''}"
+                            onclick="toggleRecordSlot(${i})">
+                            ${recordingSlot === i ? '⏹ Stop' : '⏺ Rec'}
+                        </button>
+                        <button class="btn-play-slot" onclick="playSlot(${i})"
+                            ${path.commands.length === 0 || playingSlot >= 0 ? 'disabled' : ''}>▶ Run</button>
+                        <button class="btn-clear-slot" onclick="clearSlot(${i})">✕</button>
+                    </div>`;
+                grid.appendChild(slot);
+            });
+            updateActiveBar();
+        }
+
+        function updateActiveBar() {
+            const bar = document.getElementById('active-path-bar');
+            if (recordingSlot >= 0) {
+                const cmds = paths[recordingSlot].commands;
+                bar.style.borderColor = 'var(--target-color)';
+                bar.innerHTML = `<span style="color:var(--target-color)">⏺ Recording → "${esc(paths[recordingSlot].name)}"</span>  ${cmds.length} cmd(s): <span style="color:#22c55e">${cmds.join(' → ') || '…'}</span>`;
+            } else if (playingSlot >= 0) {
+                bar.style.borderColor = 'var(--accent)';
+                bar.innerHTML = `<span style="color:var(--accent)">▶ Playing → "${esc(paths[playingSlot].name)}"</span>  step ${playbackIndex}/${paths[playingSlot].commands.length}`;
+            } else {
+                bar.style.borderColor = '#475569';
+                bar.innerHTML = 'No path active.';
+            }
+        }
+
+        function renamePath(i, val) {
+            paths[i].name = val.trim() || `Path ${i + 1}`;
+            buildPathsUI();
+        }
+
+        function toggleRecordSlot(i) {
+            if (recordingSlot === i) {
+                log(`Recording stopped. ${paths[i].commands.length} cmd(s) saved to "${paths[i].name}".`);
+                recordingSlot = -1;
+            } else {
+                if (recordingSlot >= 0) log(`Recording for "${paths[recordingSlot].name}" stopped.`);
+                recordingSlot = i;
+                paths[i].commands = [];
+                log(`⏺ Recording → slot ${i + 1}: "${paths[i].name}"`, 'log-green');
+            }
+            buildPathsUI();
+        }
+
+        function clearSlot(i) {
+            if (recordingSlot === i) recordingSlot = -1;
+            if (playingSlot   === i) playingSlot   = -1;
+            paths[i].commands = [];
+            buildPathsUI();
+            log(`Slot ${i + 1} cleared.`);
+        }
+
+        function playSlot(i) {
+            if (!paths[i].commands.length) return;
+            if (playingSlot >= 0) { log('Already playing. Press STOP first.', 'log-red'); return; }
+            playingSlot   = i;
+            playbackIndex = 0;
+            log(`▶ Playing "${paths[i].name}" (${paths[i].commands.length} steps)…`, 'log-green');
+            buildPathsUI();
+            executeNextInSlot();
+        }
+
+        function executeNextInSlot() {
+            const path = paths[playingSlot];
+            if (!path || playbackIndex >= path.commands.length) {
+                log(`✓ "${path ? path.name : '?'}" finished.`, 'log-green');
+                playingSlot = -1;
+                buildPathsUI();
+                return;
+            }
+            const cmd = path.commands[playbackIndex];
+            log(`Playing (${playbackIndex + 1}/${path.commands.length}): ${cmd}`);
+            const savedRec = recordingSlot;
+            recordingSlot  = -1;
+            sendCommand(cmd);
+            recordingSlot  = savedRec;
+            playbackIndex++;
+            updateActiveBar();
+        }
+
+        function toggleLog() {
+            isLogVisible = !isLogVisible;
+            document.getElementById('full-log').style.display        = isLogVisible ? 'block'       : 'none';
+            document.getElementById('diag-content').style.display    = isLogVisible ? 'none'        : 'block';
+            document.getElementById('btn-toggle-log').textContent    = isLogVisible ? 'Hide Log'    : 'View Full Log';
+            document.getElementById('btn-toggle-log').style.background = isLogVisible ? '#475569'  : 'var(--accent)';
+        }
+
+        async function connectBluetooth() {
+            try {
+                log("Scanning...");
+                const device = await navigator.bluetooth.requestDevice({
+                    filters: [{ namePrefix: 'Kart-E' }, { namePrefix: 'Supermarket' }],
+                    optionalServices: [SERVICE_UUID]
+                });
+                const server  = await device.gatt.connect();
+                const service = await server.getPrimaryService(SERVICE_UUID);
+                bleCharacteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
+                await bleCharacteristic.startNotifications();
+                bleCharacteristic.addEventListener('characteristicvaluechanged', (e) => {
+                    handleRobotData(new TextDecoder().decode(e.target.value));
+                });
+                log("Connected!", "log-green");
+                document.getElementById('btn-connect').textContent = "CONNECTED ✓";
+                document.getElementById('btn-connect').className   = "success";
+                device.addEventListener('gattserverdisconnected', () => {
+                    log("Disconnected.", "log-red");
+                    document.getElementById('btn-connect').textContent = "🔗 Pair Robot";
+                    document.getElementById('btn-connect').className   = "primary";
+                    bleCharacteristic = null;
+                });
+            } catch (err) { log("Error: " + err.message, "log-red"); }
+        }
+
+        async function sendCommand(cmd) {
+            if (!bleCharacteristic) return log("No connection.", "log-red");
+            try {
+                await bleCharacteristic.writeValue(new TextEncoder().encode(cmd));
+                log("Sent: " + cmd, "log-green");
+                if (recordingSlot >= 0 && cmd !== 'stop' && !cmd.startsWith('TC,') && !cmd.startsWith('DC,')) {
+                    paths[recordingSlot].commands.push(cmd);
+                    buildPathsUI();
+                }
+            } catch (err) { log("Send failed.", "log-red"); }
+        }
+
+        function stopExecution() {
+            playingSlot = -1;
+            buildPathsUI();
+            sendCommand('stop');
+        }
+
+        function sendDriftComp() {
+            const val = document.getElementById('driftInput').value;
+            if (val) sendCommand('DC,' + val);
+        }
+
+        function sendTurnCalib() {
+            const tL = document.getElementById('ticksL').value;
+            const tR = document.getElementById('ticksR').value;
+            const sL = document.getElementById('speedL').value;
+            const sR = document.getElementById('speedR').value;
+            if (tL && tR && sL && sR) sendCommand(`TC,${tL},${tR},${sL},${sR}`);
+            else log("Fill all tuning fields!", "log-red");
+        }
+
+        function handleRobotData(data) {
+            if (data.trim() === "DONE" && playingSlot >= 0) executeNextInSlot();
+            if (data.startsWith("POS:")) {
+                const p = data.replace("POS:", "").split(",");
+                if (p.length >= 3) updateRobotUI(parseInt(p[0]), parseInt(p[1]), parseInt(p[2]));
+            }
+            if (data.startsWith("DEBUG:")) {
+                const p = data.replace("DEBUG:", "").split(",");
+                if (p.length === 4) {
+                    const time = new Date().toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                    document.getElementById('pwm-l').textContent   = p[0];
+                    document.getElementById('pwm-r').textContent   = p[1];
+                    document.getElementById('ticks-l').textContent = "Ticks: " + p[2];
+                    document.getElementById('ticks-r').textContent = "Ticks: " + p[3];
+                    const list  = document.getElementById('log-entries');
+                    const entry = document.createElement('div');
+                    entry.className = 'log-entry';
+                    entry.innerHTML = `<span class="log-time">[${time}]</span> ${p[0].padStart(3,' ')} / ${p[1].padStart(3,' ')} | ${p[2]} / ${p[3]}`;
+                    list.insertBefore(entry, list.firstChild);
+                    if (list.children.length > 50) list.removeChild(list.lastChild);
+                }
+            }
+        }
+
+        function updateRobotUI(x, y, heading) {
+            robotMarker.style.left   = (x * CELL_PX + CELL_PX / 2) + 'px';
+            robotMarker.style.bottom = (y * CELL_PX + CELL_PX / 2) + 'px';
+            let r = 0;
+            if (heading === 90) r = 0; else if (heading === 0) r = 90; else if (heading === 270) r = 180; else if (heading === 180) r = -90;
+            robotMarker.style.transform = `translate(-50%, 50%) rotate(${r}deg)`;
+        }
+
+        function log(msg, cls = "") { document.getElementById('status-bar').innerHTML = `> <span class="${cls}">${msg}</span>`; }
+        function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    </script>
+</body>
+</html>
