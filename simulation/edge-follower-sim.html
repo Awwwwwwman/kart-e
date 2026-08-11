@@ -1,0 +1,1112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KART-E · Edge-Following State Machine Simulator</title>
+<style>
+  :root {
+    --bg: #0f1420;
+    --panel: #171d2b;
+    --panel-2: #1e2534;
+    --line: #2b3446;
+    --text: #e6ebf5;
+    --muted: #93a0b8;
+    --accent: #38bdf8;
+
+    --s-idle:    #64748b;
+    --s-seek:    #38bdf8;
+    --s-onedge:  #22c55e;
+    --s-biasout: #f59e0b;
+    --s-biasin:  #a78bfa;
+    --s-realign: #ef4444;
+    --s-lost:    #ec4899;
+    --s-stopped: #94a3b8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header {
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  header h1 { font-size: 16px; margin: 0; letter-spacing: .2px; }
+  header .sub { color: var(--muted); font-size: 12.5px; }
+
+  .wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 16px;
+    padding: 16px 20px 40px;
+    align-items: start;
+  }
+  @media (max-width: 1100px) { .wrap { grid-template-columns: minmax(0,1fr); } }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .card h2 {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: .09em;
+    color: var(--muted);
+    margin: 0;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel-2);
+  }
+  .card .body { padding: 12px; }
+
+  /* ---- toolbar ---- */
+  .toolbar {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--panel-2);
+  }
+  button, select {
+    background: #253048; color: var(--text); border: 1px solid #35415a;
+    border-radius: 7px; padding: 6px 11px; font: inherit; font-size: 13px; cursor: pointer;
+  }
+  button:hover, select:hover { background: #2d3a55; }
+  button.primary { background: #1d5f8a; border-color: #2b7fb4; }
+  button.primary:hover { background: #226f9f; }
+  button.on { background: #1d5f8a; border-color: #2b7fb4; }
+  .sep { width: 1px; height: 22px; background: var(--line); margin: 0 3px; }
+  .tool-group { display: flex; gap: 4px; }
+
+  canvas#stage { display: block; width: 100%; height: auto; background: #fff; cursor: crosshair; }
+
+  /* ---- state list ---- */
+  .states { display: flex; flex-direction: column; gap: 5px; }
+  .state {
+    display: grid; grid-template-columns: 10px 1fr auto; gap: 9px; align-items: center;
+    padding: 7px 9px; border-radius: 7px; border: 1px solid var(--line);
+    background: #141a27; opacity: .5; transition: opacity .1s, background .1s;
+  }
+  .state.active { opacity: 1; background: #1c2637; border-color: #3d4c68; }
+  .state .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+  .state .name { font-weight: 600; font-size: 13px; letter-spacing: .02em; }
+  .state .desc { color: var(--muted); font-size: 11.5px; }
+  .state .ms { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+
+  /* ---- sensors / motors ---- */
+  .sensors { display: flex; gap: 10px; }
+  .sensor {
+    flex: 1; text-align: center; padding: 9px 6px; border-radius: 8px;
+    border: 1px solid var(--line); background: #141a27;
+  }
+  .sensor .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; }
+  .sensor .val { font-size: 17px; font-weight: 700; margin-top: 2px; }
+  .sensor.black .val { color: #f4f6fb; }
+  .sensor.white .val { color: #5b6a86; }
+  .sensor .raw { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .sensor .role { font-size: 10px; color: var(--accent); letter-spacing: .05em; }
+
+  .motor { display: grid; grid-template-columns: 22px 1fr 46px; gap: 8px; align-items: center; margin-top: 8px; }
+  .motor .bar { height: 9px; background: #141a27; border: 1px solid var(--line); border-radius: 5px; position: relative; }
+  .motor .bar i { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 3px; }
+  .motor .bar .mid { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: #3a465e; }
+  .motor .num { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; }
+
+  /* ---- params ---- */
+  .param { display: grid; grid-template-columns: 1fr 52px; gap: 8px; align-items: center; margin-bottom: 7px; }
+  .param label { font-size: 12px; color: var(--muted); }
+  .param input[type=range] { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--accent); }
+  .param .v { text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; }
+
+  /* ---- log / stats ---- */
+  .log { height: 150px; overflow-y: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+  .log div { padding: 1px 0; color: var(--muted); white-space: nowrap; }
+  .log b { color: var(--text); font-weight: 600; }
+  table.stats { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.stats td { padding: 3px 0; }
+  table.stats td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  table.stats td:first-child { color: var(--muted); }
+
+  .hint { color: var(--muted); font-size: 11.5px; margin-top: 8px; }
+  kbd {
+    background: #253048; border: 1px solid #35415a; border-bottom-width: 2px;
+    border-radius: 4px; padding: 0 4px; font-size: 11px; font-family: inherit;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>KART-E · Edge-Following State Machine</h1>
+  <span class="sub">2 reflectance sensors · 2 motors · differential drive · the robot walks the outline of the black regions</span>
+</header>
+
+<div class="wrap">
+
+  <!-- ============================ ARENA ============================ -->
+  <div class="card">
+    <div class="toolbar">
+      <button id="btnRun" class="primary">▶ Run</button>
+      <button id="btnStep">Step</button>
+      <button id="btnReset">Reset</button>
+      <div class="sep"></div>
+      <label class="sub">Course</label>
+      <select id="selPreset">
+        <option value="island">Island (blob)</option>
+        <option value="ring">Ring (inner + outer edge)</option>
+        <option value="peanut">Peanut</option>
+        <option value="archipelago">Archipelago</option>
+        <option value="starfish">Starfish (sharp corners)</option>
+        <option value="clear">Blank canvas</option>
+      </select>
+      <div class="sep"></div>
+      <label class="sub">Tool</label>
+      <div class="tool-group">
+        <button id="toolDraw" class="on">Paint</button>
+        <button id="toolErase">Erase</button>
+        <button id="toolPlace">Place robot</button>
+      </div>
+      <div class="sep"></div>
+      <label class="sub">Black on</label>
+      <select id="selSide">
+        <option value="left">robot's left</option>
+        <option value="right">robot's right</option>
+      </select>
+      <div class="sep"></div>
+      <label class="sub">Speed</label>
+      <select id="selSpeed">
+        <option value="0.25">0.25×</option>
+        <option value="0.5">0.5×</option>
+        <option value="1" selected>1×</option>
+        <option value="2">2×</option>
+        <option value="4">4×</option>
+      </select>
+      <div class="sep"></div>
+      <button id="btnTrail">Clear trail</button>
+    </div>
+    <canvas id="stage" width="900" height="600"></canvas>
+    <div class="body" style="padding-top:8px">
+      <div class="hint">
+        <kbd>Space</kbd> run/pause · <kbd>R</kbd> reset · <kbd>C</kbd> clear trail ·
+        Paint/erase by dragging on the arena · With <b>Place robot</b>, click to drop it and drag to aim it.
+        The trail is coloured by the state the robot was in.
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================ PANEL ============================ -->
+  <div style="display:flex; flex-direction:column; gap:16px;">
+
+    <div class="card">
+      <h2>Sensors → inputs</h2>
+      <div class="body">
+        <div class="sensors">
+          <div class="sensor" id="sensL">
+            <div class="lbl">Left</div>
+            <div class="val">—</div>
+            <div class="raw">0.00</div>
+            <div class="role">&nbsp;</div>
+          </div>
+          <div class="sensor" id="sensR">
+            <div class="lbl">Right</div>
+            <div class="val">—</div>
+            <div class="raw">0.00</div>
+            <div class="role">&nbsp;</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>State machine</h2>
+      <div class="body">
+        <div class="states" id="stateList"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Motors → outputs</h2>
+      <div class="body">
+        <div class="motor">
+          <span>L</span>
+          <div class="bar"><span class="mid"></span><i id="barL"></i></div>
+          <span class="num" id="numL">0</span>
+        </div>
+        <div class="motor">
+          <span>R</span>
+          <div class="bar"><span class="mid"></span><i id="barR"></i></div>
+          <span class="num" id="numR">0</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Tuning</h2>
+      <div class="body" id="params"></div>
+    </div>
+
+    <div class="card">
+      <h2>Transition log</h2>
+      <div class="body">
+        <div class="log" id="log"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Run statistics</h2>
+      <div class="body">
+        <table class="stats">
+          <tr><td>Run time</td><td id="stTime">0.0 s</td></tr>
+          <tr><td>Distance travelled</td><td id="stDist">0 px</td></tr>
+          <tr><td>Transitions</td><td id="stTrans">0</td></tr>
+          <tr><td>Time locked on edge</td><td id="stLock">—</td></tr>
+          <tr><td>Corrections / second</td><td id="stRate">—</td></tr>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* =========================================================================
+ * KART-E EDGE-FOLLOWING SIMULATOR
+ *
+ * The arena is a white field with solid black regions painted on it. The
+ * robot has two downward-facing reflectance sensors at its front corners and
+ * two independently driven wheels. Its job is to walk the *outline* of a
+ * black region: keep one sensor over black and the other over white, and the
+ * robot rides the boundary all the way around the shape.
+ *
+ * Everything the controller can see is two booleans. Everything it can do is
+ * two motor commands. All of the intelligence lives in the state machine in
+ * section 5 - that is the part this lab is about.
+ * ========================================================================= */
+
+
+/* =========================================================================
+ * 1. TUNABLE PARAMETERS
+ * ========================================================================= */
+
+const P = {
+  // --- chassis ---
+  baseSpeed:   95,    // px/s at a motor command of 1.0
+  wheelBase:   26,    // px between the two wheels (sets how tight it can turn)
+
+  // --- sensor placement, relative to the robot's centre ---
+  sensorFwd:   20,    // px ahead of centre  (bigger = looks further ahead)
+  sensorSide:  8,     // px to each side     (bigger = wider straddle)
+
+  // --- steering strengths ---
+  gentleTurn:  0.25,  // inside-wheel command during a correction (0 = pivot, 1 = straight)
+  pivotSpeed:  0.55,  // wheel command magnitude while pivoting on the spot
+
+  // --- sensor thresholding (Schmitt trigger, stops chatter on the boundary) ---
+  thHigh:      0.60,  // darkness above this => reads BLACK
+  thLow:       0.40,  // darkness below this => reads WHITE
+
+  // --- timers, milliseconds ---
+  lostTimeout:    350,   // both sensors white this long => we have left the edge
+  realignTimeout: 2500,  // give up trying to un-cross the edge
+  lostSweep:      1500,  // pivot for this long before widening the search
+  lostGiveUp:     6000,  // abandon the edge and go back to hunting
+
+  // --- control loop ---
+  ctrlHz: 100,        // the state machine is evaluated at this rate
+};
+
+// Which side of the robot the black region is supposed to be on.
+// "left"  => the LEFT sensor is the INNER sensor and should sit on black.
+// "right" => mirror image.
+let followSide = "left";
+
+
+/* =========================================================================
+ * 2. THE WORLD
+ *
+ * The field lives on its own offscreen canvas. Sensors read it by sampling
+ * pixels, exactly like a real reflectance sensor reads the floor - the
+ * controller has no access to the shapes, only to what is under its nose.
+ * ========================================================================= */
+
+const W = 900, H = 600;
+
+const stage    = document.getElementById("stage");
+const ctx      = stage.getContext("2d");
+
+const field    = document.createElement("canvas");
+field.width = W; field.height = H;
+const fctx     = field.getContext("2d", { willReadFrequently: true });
+
+let fieldPixels = null;     // cached ImageData buffer for fast sampling
+let fieldDirty  = true;     // refresh the cache on the next frame
+
+function refreshFieldCache() {
+  fieldPixels = fctx.getImageData(0, 0, W, H).data;
+  fieldDirty = false;
+}
+
+/** Darkness of the field at a point: 0 = white, 1 = black. Off-field is white. */
+function darknessAt(x, y) {
+  const px = x | 0, py = y | 0;
+  if (px < 0 || py < 0 || px >= W || py >= H) return 0;
+  return 1 - fieldPixels[(py * W + px) * 4] / 255;
+}
+
+/** Average darkness over a small disc - a real sensor has a footprint. */
+function sampleSensor(x, y) {
+  return (
+    darknessAt(x, y) +
+    darknessAt(x - 2, y) + darknessAt(x + 2, y) +
+    darknessAt(x, y - 2) + darknessAt(x, y + 2)
+  ) / 5;
+}
+
+// --- courses -------------------------------------------------------------
+
+function blob(cx, cy, r, lobes, wobble, phase) {
+  fctx.beginPath();
+  for (let i = 0; i <= 240; i++) {
+    const a  = (i / 240) * Math.PI * 2;
+    const rr = r * (1 + wobble * Math.sin(lobes * a + phase));
+    const x  = cx + rr * Math.cos(a), y = cy + rr * Math.sin(a);
+    i ? fctx.lineTo(x, y) : fctx.moveTo(x, y);
+  }
+  fctx.closePath();
+  fctx.fill();
+}
+
+function disc(cx, cy, r) {
+  fctx.beginPath();
+  fctx.arc(cx, cy, r, 0, Math.PI * 2);
+  fctx.fill();
+}
+
+const PRESETS = {
+  island: {
+    start: { x: 110, y: 300, th: 0 },
+    draw() { fctx.fillStyle = "#000"; blob(470, 300, 175, 3, 0.18, 0.9); }
+  },
+  ring: {
+    start: { x: 80, y: 300, th: 0 },
+    draw() {
+      fctx.fillStyle = "#000"; blob(470, 300, 215, 2, 0.10, 0.4);
+      fctx.fillStyle = "#fff"; blob(470, 300, 120, 2, 0.14, 1.9);
+    }
+  },
+  peanut: {
+    start: { x: 90, y: 300, th: 0 },
+    draw() { fctx.fillStyle = "#000"; disc(360, 300, 140); disc(590, 300, 120); }
+  },
+  archipelago: {
+    start: { x: 70, y: 120, th: 0.5 },
+    draw() {
+      fctx.fillStyle = "#000";
+      blob(300, 220, 105, 3, 0.16, 0.2);
+      blob(640, 180, 90,  4, 0.14, 1.2);
+      blob(480, 450, 115, 3, 0.20, 2.4);
+      disc(760, 430, 70);
+    }
+  },
+  starfish: {
+    start: { x: 90, y: 300, th: 0 },
+    draw() { fctx.fillStyle = "#000"; blob(470, 300, 165, 5, 0.34, 1.6); }
+  },
+  clear: {
+    start: { x: 120, y: 300, th: 0 },
+    draw() {}
+  },
+};
+
+function loadPreset(name) {
+  const p = PRESETS[name] || PRESETS.island;
+  fctx.fillStyle = "#fff";
+  fctx.fillRect(0, 0, W, H);
+  p.draw();
+  fieldDirty = true;
+  resetRobot(p.start);
+}
+
+
+/* =========================================================================
+ * 3. THE ROBOT (differential drive kinematics)
+ *
+ * NOTE ON ANGLES: canvas y grows *downward*, so a positive rotation looks
+ * clockwise on screen. With heading (cos th, sin th), that means
+ *     omega = (vL - vR) / wheelBase
+ * i.e. driving the RIGHT wheel faster steers LEFT, as it should.
+ * ========================================================================= */
+
+const robot = { x: 110, y: 300, th: 0, vL: 0, vR: 0 };
+
+let trail = [];             // [{x, y, state}] - drawn colour-coded by state
+let distance = 0;
+
+function resetRobot(pose) {
+  robot.x = pose.x; robot.y = pose.y; robot.th = pose.th;
+  robot.vL = robot.vR = 0;
+  trail = [];
+  distance = 0;
+  resetMachine();
+}
+
+function driveRobot(dt) {
+  const vL = robot.vL * P.baseSpeed;
+  const vR = robot.vR * P.baseSpeed;
+  const v     = (vL + vR) / 2;
+  const omega = (vL - vR) / P.wheelBase;   // see note above
+
+  robot.th += omega * dt;
+  robot.x  += v * Math.cos(robot.th) * dt;
+  robot.y  += v * Math.sin(robot.th) * dt;
+  distance += Math.abs(v) * dt;
+
+  // The arena walls are solid. Bumping one kicks the robot into LOST so it
+  // pivots away instead of grinding along the edge of the world forever.
+  const m = 18;
+  let hit = false;
+  if (robot.x < m)      { robot.x = m;     hit = true; }
+  if (robot.x > W - m)  { robot.x = W - m; hit = true; }
+  if (robot.y < m)      { robot.y = m;     hit = true; }
+  if (robot.y > H - m)  { robot.y = H - m; hit = true; }
+  if (hit && machine.state !== S.LOST && machine.state !== S.IDLE) {
+    transition(S.LOST, "wall contact");
+  }
+}
+
+/** World position of one sensor. side = -1 for left, +1 for right. */
+function sensorPos(side) {
+  const c = Math.cos(robot.th), s = Math.sin(robot.th);
+  // On a y-down canvas, (-sin, cos) points to the robot's right.
+  return {
+    x: robot.x + P.sensorFwd * c + side * P.sensorSide * -s,
+    y: robot.y + P.sensorFwd * s + side * P.sensorSide *  c,
+  };
+}
+
+
+/* =========================================================================
+ * 4. SENSORS
+ *
+ * Two binary inputs, each with hysteresis so that a sensor sitting exactly on
+ * the boundary does not rattle between black and white every control tick.
+ * ========================================================================= */
+
+const sensors = {
+  left:  { raw: 0, black: false, pos: { x: 0, y: 0 } },
+  right: { raw: 0, black: false, pos: { x: 0, y: 0 } },
+};
+
+function readSensors() {
+  for (const [key, side] of [["left", -1], ["right", +1]]) {
+    const s = sensors[key];
+    s.pos = sensorPos(side);
+    s.raw = sampleSensor(s.pos.x, s.pos.y);
+    if (s.black) { if (s.raw < P.thLow)  s.black = false; }
+    else         { if (s.raw > P.thHigh) s.black = true;  }
+  }
+}
+
+/** The sensor the black region should be under, and the one that should be clear. */
+function innerSensor() { return followSide === "left" ? sensors.left  : sensors.right; }
+function outerSensor() { return followSide === "left" ? sensors.right : sensors.left;  }
+
+
+/* =========================================================================
+ * 5. THE STATE MACHINE   <-- the part worth reading
+ *
+ * Inputs : inner (bool), outer (bool), plus how long we have been in the
+ *          current state.
+ * Outputs: one motor pair per state.
+ *
+ * The four sensor combinations map onto four "situations":
+ *
+ *   inner=BLACK outer=WHITE   perfect straddle          -> ON_EDGE
+ *   inner=BLACK outer=BLACK   drifted into the region   -> BIAS_OUT
+ *   inner=WHITE outer=WHITE   drifted off into white    -> BIAS_IN
+ *   inner=WHITE outer=BLACK   we are on the wrong side  -> REALIGN
+ *
+ * Two more states exist because sensors alone cannot tell you everything:
+ * SEEK (we have not found any black yet) and LOST (we have been in white too
+ * long for this to be a normal wobble). Those two are what make this a state
+ * machine rather than a lookup table - identical sensor readings produce
+ * different behaviour depending on where the robot has been.
+ * ========================================================================= */
+
+const S = {
+  IDLE:     "IDLE",
+  SEEK:     "SEEK",
+  ON_EDGE:  "ON_EDGE",
+  BIAS_OUT: "BIAS_OUT",
+  BIAS_IN:  "BIAS_IN",
+  REALIGN:  "REALIGN",
+  LOST:     "LOST",
+  STOPPED:  "STOPPED",
+};
+
+const STATE_INFO = {
+  IDLE:     { color: "--s-idle",    desc: "Parked. Press Run." },
+  SEEK:     { color: "--s-seek",    desc: "No black seen yet — drive on and hunt for a region." },
+  ON_EDGE:  { color: "--s-onedge",  desc: "Inner on black, outer on white — hold course." },
+  BIAS_OUT: { color: "--s-biasout", desc: "Both sensors black — cut back out toward the white." },
+  BIAS_IN:  { color: "--s-biasin",  desc: "Both sensors white — curve back in toward the black." },
+  REALIGN:  { color: "--s-realign", desc: "Black under the wrong sensor — pivot to re-cross it." },
+  LOST:     { color: "--s-lost",    desc: "Off the edge too long — sweep, then spiral out." },
+  STOPPED:  { color: "--s-stopped", desc: "Halted." },
+};
+
+const machine = {
+  state: S.IDLE,
+  stateTime: 0,       // ms spent in the current state
+  prev: S.IDLE,
+  reason: "",
+  transitions: 0,
+  timeIn: {},         // ms accumulated per state, for the stats panel
+  runTime: 0,
+};
+
+function resetMachine() {
+  machine.state = S.IDLE;
+  machine.stateTime = 0;
+  machine.prev = S.IDLE;
+  machine.reason = "";
+  machine.transitions = 0;
+  machine.timeIn = {};
+  machine.runTime = 0;
+  clearLog();
+}
+
+function transition(next, reason) {
+  if (next === machine.state) return;
+  machine.prev = machine.state;
+  machine.state = next;
+  machine.stateTime = 0;
+  machine.reason = reason || "";
+  machine.transitions++;
+  logTransition(machine.prev, next, reason);
+}
+
+/* -------------------------------------------------------------------------
+ * 5a. TRANSITION FUNCTION
+ *
+ * Deliberately written as one explicit case per state rather than a clever
+ * table: this is the thing you are meant to edit during the lab, and an
+ * explicit switch makes it obvious which state you are changing.
+ * ----------------------------------------------------------------------- */
+
+function nextState(state, inner, outer, stateTime) {
+  // The three "something is under a sensor" situations, shared by most states.
+  const straddling = inner && !outer;   // exactly right
+  const insideDeep = inner && outer;    // too far into the black
+  const crossedOver = !inner && outer;  // black is under the wrong sensor
+
+  switch (state) {
+
+    case S.IDLE:
+    case S.STOPPED:
+      return state;                                   // only the UI leaves these
+
+    case S.SEEK:
+      if (straddling)  return S.ON_EDGE;
+      if (insideDeep)  return S.BIAS_OUT;
+      if (crossedOver) return S.REALIGN;
+      return S.SEEK;                                  // still nothing but white
+
+    case S.ON_EDGE:
+      if (straddling)  return S.ON_EDGE;
+      if (insideDeep)  return S.BIAS_OUT;
+      if (crossedOver) return S.REALIGN;
+      return S.BIAS_IN;                               // just slipped off into white
+
+    case S.BIAS_OUT:
+      if (straddling)  return S.ON_EDGE;
+      if (insideDeep)  return S.BIAS_OUT;
+      if (crossedOver) return S.REALIGN;
+      return S.BIAS_IN;                               // overshot straight through
+
+    case S.BIAS_IN:
+      if (straddling)  return S.ON_EDGE;
+      if (insideDeep)  return S.BIAS_OUT;
+      if (crossedOver) return S.REALIGN;
+      // Still white. A short spell is a normal wobble; a long one means the
+      // edge genuinely got away from us.
+      return stateTime > P.lostTimeout ? S.LOST : S.BIAS_IN;
+
+    case S.REALIGN:
+      if (straddling)  return S.ON_EDGE;
+      if (insideDeep)  return S.BIAS_OUT;
+      if (!inner && !outer) return S.BIAS_IN;         // pivoted clear of the black
+      return stateTime > P.realignTimeout ? S.LOST : S.REALIGN;
+
+    case S.LOST:
+      if (straddling)  return S.ON_EDGE;
+      if (insideDeep)  return S.BIAS_OUT;
+      if (crossedOver) return S.REALIGN;
+      // A full sweep plus a widening arc found nothing: start over as if we
+      // had never seen a region at all.
+      return stateTime > P.lostGiveUp ? S.SEEK : S.LOST;
+  }
+  return state;
+}
+
+/* -------------------------------------------------------------------------
+ * 5b. OUTPUT FUNCTION  (state -> motor commands, in the range -1 .. +1)
+ * ----------------------------------------------------------------------- */
+
+// Steering helpers written in terms of "toward the black" / "away from the
+// black", so the same state machine works for either follow side.
+function straight()        { return { l: 1, r: 1 }; }
+function turnToward(k)     { return followSide === "left" ? { l: k, r: 1 } : { l: 1, r: k }; }
+function turnAway(k)       { return followSide === "left" ? { l: 1, r: k } : { l: k, r: 1 }; }
+function pivotToward(k)    { return followSide === "left" ? { l: -k, r: k } : { l: k, r: -k }; }
+
+function motorsFor(state, stateTime) {
+  switch (state) {
+    case S.IDLE:
+    case S.STOPPED:
+      return { l: 0, r: 0 };
+
+    case S.SEEK:
+      return straight();
+
+    case S.ON_EDGE:
+      return straight();
+
+    case S.BIAS_OUT:                                  // too much black: steer out
+      return turnAway(P.gentleTurn);
+
+    case S.BIAS_IN:                                   // too much white: steer in
+      return turnToward(P.gentleTurn);
+
+    case S.REALIGN:                                   // spin on the spot to un-cross
+      return pivotToward(P.pivotSpeed);
+
+    case S.LOST:
+      // First sweep on the spot looking back toward where the edge was; if
+      // that fails, open the turn into a widening arc so we cover ground.
+      return stateTime < P.lostSweep
+        ? pivotToward(P.pivotSpeed)
+        : turnToward(0.55);
+  }
+  return { l: 0, r: 0 };
+}
+
+/* -------------------------------------------------------------------------
+ * 5c. ONE CONTROL TICK
+ * ----------------------------------------------------------------------- */
+
+function controlTick(dtMs) {
+  readSensors();
+
+  const inner = innerSensor().black;
+  const outer = outerSensor().black;
+
+  machine.stateTime += dtMs;
+  machine.timeIn[machine.state] = (machine.timeIn[machine.state] || 0) + dtMs;
+  if (machine.state !== S.IDLE && machine.state !== S.STOPPED) machine.runTime += dtMs;
+
+  const next = nextState(machine.state, inner, outer, machine.stateTime);
+  if (next !== machine.state) {
+    transition(next, `inner=${inner ? "B" : "W"} outer=${outer ? "B" : "W"}`);
+  }
+
+  const m = motorsFor(machine.state, machine.stateTime);
+  robot.vL = m.l;
+  robot.vR = m.r;
+}
+
+
+/* =========================================================================
+ * 6. SIMULATION LOOP
+ * ========================================================================= */
+
+let running   = false;
+let speedMult = 1;
+let lastFrame = 0;
+let ctrlAccum = 0;          // ms of sim time owed to the controller
+let trailAccum = 0;
+
+const PHYS_DT = 0.004;      // 4 ms physics substeps
+
+function stepSim(simMs) {
+  let remaining = simMs;
+
+  while (remaining > 0) {
+    const chunk = Math.min(remaining, PHYS_DT * 1000);
+    remaining -= chunk;
+
+    // Controller runs at a fixed rate, independently of the frame rate.
+    ctrlAccum += chunk;
+    const ctrlPeriod = 1000 / P.ctrlHz;
+    while (ctrlAccum >= ctrlPeriod) {
+      controlTick(ctrlPeriod);
+      ctrlAccum -= ctrlPeriod;
+    }
+
+    driveRobot(chunk / 1000);
+
+    trailAccum += chunk;
+    if (trailAccum > 18) {
+      trailAccum = 0;
+      trail.push({ x: robot.x, y: robot.y, state: machine.state });
+      if (trail.length > 2600) trail.shift();
+    }
+  }
+}
+
+function frame(now) {
+  const realDt = lastFrame ? Math.min(now - lastFrame, 50) : 0;
+  lastFrame = now;
+
+  if (fieldDirty) refreshFieldCache();
+  if (running) stepSim(realDt * speedMult);
+  else readSensors();          // keep the readouts live while paused
+
+  render();
+  updatePanel();
+  requestAnimationFrame(frame);
+}
+
+
+/* =========================================================================
+ * 7. RENDERING
+ * ========================================================================= */
+
+const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const stateColor = (s) => cssVar(STATE_INFO[s] ? STATE_INFO[s].color : "--s-idle");
+
+function render() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.drawImage(field, 0, 0);
+
+  drawTrail();
+  if (placing) drawPlacementGhost();
+  drawRobot();
+  drawHud();
+}
+
+function drawTrail() {
+  if (trail.length < 2) return;
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  // Batch consecutive points that share a state into one stroke.
+  let i = 0;
+  while (i < trail.length - 1) {
+    const st = trail[i].state;
+    ctx.beginPath();
+    ctx.moveTo(trail[i].x, trail[i].y);
+    let j = i + 1;
+    while (j < trail.length && trail[j].state === st) { ctx.lineTo(trail[j].x, trail[j].y); j++; }
+    if (j < trail.length) ctx.lineTo(trail[j].x, trail[j].y);
+    ctx.strokeStyle = stateColor(st);
+    ctx.globalAlpha = 0.85;
+    ctx.stroke();
+    i = j;
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawRobot() {
+  const col = stateColor(machine.state);
+
+  ctx.save();
+  ctx.translate(robot.x, robot.y);
+  ctx.rotate(robot.th);
+
+  // wheels
+  ctx.fillStyle = "#20293a";
+  ctx.fillRect(-9, -P.wheelBase / 2 - 5, 18, 6);
+  ctx.fillRect(-9,  P.wheelBase / 2 - 1, 18, 6);
+
+  // body
+  ctx.fillStyle = "rgba(30,41,59,.92)";
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(-15, -12, 30, 24, 5);
+  ctx.fill();
+  ctx.stroke();
+
+  // nose
+  ctx.beginPath();
+  ctx.moveTo(6, -6); ctx.lineTo(14, 0); ctx.lineTo(6, 6);
+  ctx.strokeStyle = col;
+  ctx.stroke();
+  ctx.restore();
+
+  // sensors, drawn in world space
+  for (const key of ["left", "right"]) {
+    const s = sensors[key];
+    const isInner = (key === followSide);
+    ctx.beginPath();
+    ctx.arc(s.pos.x, s.pos.y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = s.black ? "#111827" : "#ffffff";
+    ctx.fill();
+    ctx.lineWidth = isInner ? 2.5 : 1.5;
+    ctx.strokeStyle = isInner ? col : "#64748b";
+    ctx.stroke();
+  }
+
+  // link the sensors to the body so the straddle is easy to see
+  ctx.beginPath();
+  ctx.moveTo(sensors.left.pos.x, sensors.left.pos.y);
+  ctx.lineTo(sensors.right.pos.x, sensors.right.pos.y);
+  ctx.strokeStyle = "rgba(100,116,139,.6)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+function drawHud() {
+  const label = machine.state;
+  ctx.font = "600 13px ui-monospace, Menlo, monospace";
+  const w = ctx.measureText(label).width + 18;
+
+  ctx.fillStyle = "rgba(15,20,32,.88)";
+  ctx.beginPath();
+  ctx.roundRect(12, 12, w, 26, 6);
+  ctx.fill();
+
+  ctx.fillStyle = stateColor(machine.state);
+  ctx.beginPath();
+  ctx.arc(22, 25, 4, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#e6ebf5";
+  ctx.fillText(label, 32, 30);
+}
+
+function drawPlacementGhost() {
+  ctx.save();
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 2;
+  ctx.setLineDash([5, 4]);
+  ctx.beginPath();
+  ctx.arc(placing.x, placing.y, 16, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(placing.x, placing.y);
+  ctx.lineTo(placing.x + 34 * Math.cos(placing.th), placing.y + 34 * Math.sin(placing.th));
+  ctx.stroke();
+  ctx.restore();
+}
+
+
+/* =========================================================================
+ * 8. UI
+ * ========================================================================= */
+
+// --- state list ---
+const stateList = document.getElementById("stateList");
+const stateRows = {};
+for (const name of Object.keys(S)) {
+  const info = STATE_INFO[name];
+  const el = document.createElement("div");
+  el.className = "state";
+  el.style.setProperty("--c", `var(${info.color})`);
+  el.innerHTML = `<span class="dot"></span>
+                  <span><span class="name">${name}</span><br><span class="desc">${info.desc}</span></span>
+                  <span class="ms">0</span>`;
+  stateList.appendChild(el);
+  stateRows[name] = el;
+}
+
+// --- tuning sliders ---
+const SLIDERS = [
+  ["baseSpeed",   "Base speed",             30, 220, 1,    v => v + " px/s"],
+  ["sensorFwd",   "Sensor lookahead",       6,  46,  1,    v => v + " px"],
+  ["sensorSide",  "Sensor half-spacing",    2,  26,  1,    v => v + " px"],
+  ["gentleTurn",  "Correction sharpness",   0,  0.9, 0.05, v => (+v).toFixed(2)],
+  ["pivotSpeed",  "Pivot speed",            0.1, 1,  0.05, v => (+v).toFixed(2)],
+  ["lostTimeout", "Lost timeout",           80, 1200, 10,  v => v + " ms"],
+];
+const paramsBox = document.getElementById("params");
+for (const [key, label, min, max, step, fmt] of SLIDERS) {
+  const row = document.createElement("div");
+  row.className = "param";
+  row.innerHTML = `<label>${label}</label><span class="v"></span>
+                   <input type="range" min="${min}" max="${max}" step="${step}" value="${P[key]}">`;
+  const out = row.querySelector(".v");
+  const inp = row.querySelector("input");
+  const sync = () => { P[key] = parseFloat(inp.value); out.textContent = fmt(inp.value); };
+  inp.addEventListener("input", sync);
+  sync();
+  paramsBox.appendChild(row);
+}
+
+// --- transition log ---
+const logBox = document.getElementById("log");
+function clearLog() { logBox.innerHTML = ""; }
+function logTransition(from, to, reason) {
+  const t = (machine.runTime / 1000).toFixed(2).padStart(6);
+  const div = document.createElement("div");
+  div.innerHTML = `${t}s  ${from} → <b style="color:${stateColor(to)}">${to}</b>  <span>${reason || ""}</span>`;
+  logBox.appendChild(div);
+  while (logBox.children.length > 220) logBox.removeChild(logBox.firstChild);
+  logBox.scrollTop = logBox.scrollHeight;
+}
+
+// --- live panel ---
+function updatePanel() {
+  for (const key of ["left", "right"]) {
+    const s = sensors[key];
+    const el = document.getElementById(key === "left" ? "sensL" : "sensR");
+    el.className = "sensor " + (s.black ? "black" : "white");
+    el.querySelector(".val").textContent  = s.black ? "BLACK" : "white";
+    el.querySelector(".raw").textContent  = s.raw.toFixed(2);
+    el.querySelector(".role").textContent = (key === followSide) ? "INNER" : "outer";
+  }
+
+  for (const name of Object.keys(S)) {
+    const row = stateRows[name];
+    row.classList.toggle("active", name === machine.state);
+    const ms = machine.timeIn[name] || 0;
+    row.querySelector(".ms").textContent = ms > 0 ? (ms / 1000).toFixed(1) + "s" : "";
+  }
+
+  setBar("barL", "numL", robot.vL);
+  setBar("barR", "numR", robot.vR);
+
+  const secs = machine.runTime / 1000;
+  document.getElementById("stTime").textContent  = secs.toFixed(1) + " s";
+  document.getElementById("stDist").textContent  = Math.round(distance) + " px";
+  document.getElementById("stTrans").textContent = machine.transitions;
+
+  const locked = machine.timeIn[S.ON_EDGE] || 0;
+  document.getElementById("stLock").textContent =
+    machine.runTime > 0 ? (100 * locked / machine.runTime).toFixed(0) + " %" : "—";
+  document.getElementById("stRate").textContent =
+    secs > 0.5 ? (machine.transitions / secs).toFixed(1) : "—";
+}
+
+function setBar(barId, numId, v) {
+  const bar = document.getElementById(barId);
+  const pct = Math.min(Math.abs(v), 1) * 50;
+  bar.style.left  = v >= 0 ? "50%" : (50 - pct) + "%";
+  bar.style.width = pct + "%";
+  bar.style.background = v >= 0 ? "var(--accent)" : "#ef4444";
+  document.getElementById(numId).textContent = v.toFixed(2);
+}
+
+// --- controls ---
+const btnRun = document.getElementById("btnRun");
+
+function setRunning(v) {
+  running = v;
+  btnRun.textContent = v ? "❚❚ Pause" : "▶ Run";
+  btnRun.classList.toggle("primary", !v);
+  if (v && (machine.state === S.IDLE || machine.state === S.STOPPED)) {
+    transition(S.SEEK, "start");
+  }
+}
+
+btnRun.addEventListener("click", () => setRunning(!running));
+
+document.getElementById("btnStep").addEventListener("click", () => {
+  if (machine.state === S.IDLE) transition(S.SEEK, "start");
+  if (fieldDirty) refreshFieldCache();
+  stepSim(100);                                    // 100 ms of simulated time
+});
+
+document.getElementById("btnReset").addEventListener("click", () => {
+  setRunning(false);
+  loadPreset(document.getElementById("selPreset").value);
+});
+
+document.getElementById("btnTrail").addEventListener("click", () => { trail = []; });
+
+document.getElementById("selPreset").addEventListener("change", e => {
+  setRunning(false);
+  loadPreset(e.target.value);
+});
+
+document.getElementById("selSide").addEventListener("change", e => { followSide = e.target.value; });
+document.getElementById("selSpeed").addEventListener("change", e => { speedMult = parseFloat(e.target.value); });
+
+// --- tools ---
+let tool = "draw";
+const toolButtons = { draw: "toolDraw", erase: "toolErase", place: "toolPlace" };
+for (const [name, id] of Object.entries(toolButtons)) {
+  document.getElementById(id).addEventListener("click", () => {
+    tool = name;
+    for (const other of Object.values(toolButtons)) {
+      document.getElementById(other).classList.toggle("on", other === id);
+    }
+  });
+}
+
+// --- mouse ---
+const BRUSH = 26;
+let painting = false;
+let placing = null;
+
+function canvasPos(e) {
+  const r = stage.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * (W / r.width), y: (e.clientY - r.top) * (H / r.height) };
+}
+
+function dab(x, y) {
+  fctx.fillStyle = tool === "erase" ? "#fff" : "#000";
+  fctx.beginPath();
+  fctx.arc(x, y, BRUSH, 0, Math.PI * 2);
+  fctx.fill();
+  fieldDirty = true;
+}
+
+stage.addEventListener("pointerdown", e => {
+  const p = canvasPos(e);
+  stage.setPointerCapture(e.pointerId);
+  if (tool === "place") {
+    placing = { x: p.x, y: p.y, th: robot.th };
+  } else {
+    painting = true;
+    dab(p.x, p.y);
+  }
+});
+
+stage.addEventListener("pointermove", e => {
+  const p = canvasPos(e);
+  if (painting) dab(p.x, p.y);
+  else if (placing) {
+    const dx = p.x - placing.x, dy = p.y - placing.y;
+    if (Math.hypot(dx, dy) > 8) placing.th = Math.atan2(dy, dx);
+  }
+});
+
+stage.addEventListener("pointerup", () => {
+  painting = false;
+  if (placing) {
+    resetRobot(placing);
+    placing = null;
+  }
+});
+
+// --- keyboard ---
+window.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  if (e.code === "Space") { e.preventDefault(); setRunning(!running); }
+  if (e.key === "r" || e.key === "R") document.getElementById("btnReset").click();
+  if (e.key === "c" || e.key === "C") trail = [];
+});
+
+
+/* =========================================================================
+ * 9. BOOT
+ * ========================================================================= */
+
+loadPreset("island");
+refreshFieldCache();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

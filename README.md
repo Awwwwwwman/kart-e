@@ -13,6 +13,7 @@ KART-E is a sophisticated mobile robotics platform that combines embedded system
 - **BLE Communication**: Real-time wireless control and telemetry
 - **Modern Web Dashboard**: React + Vite + Tailwind CSS interface for monitoring and control
 - **Calibration Tools**: HTML-based calibration page for motor tuning
+- **Edge-Following Simulator**: Browser-based state machine lab for two-sensor line/outline following
 - **Emergency Controls**: Safety systems and manual override capabilities
 - **3D Models**: Complete 3D design files for 3D printing and fabrication
 
@@ -30,6 +31,10 @@ KART-E/
 │
 ├── esp32 code.ino              # Main ESP32 firmware
 ├── calibration page with remote tuning.html  # Motor calibration interface
+│
+├── simulation/                 # Browser-based robot simulators
+│   ├── edge-follower-sim.html  # 2-sensor edge-following state machine
+│   └── README.md               # State machine reference + lab exercises
 │
 ├── 3D Models/
 │   ├── main body with basket holder.stl
@@ -91,6 +96,15 @@ KART-E/
    ```bash
    npm run build
    ```
+
+### Edge-Following Simulator
+
+Open `simulation/edge-follower-sim.html` in a browser — no build step or server
+required. It simulates a two-sensor, two-motor robot that follows the outline of
+black regions using an explicit state machine, with live sensor/motor readouts, a
+transition log, tunable parameters, and a paintable arena. See
+[`simulation/README.md`](simulation/README.md) for the state table, transition
+diagram, and lab exercises.
 
 ### Motor Calibration
 
